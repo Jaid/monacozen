@@ -29,3 +29,91 @@ index 6643f973bf39cc83b79859754a54426afcf1a010..fde85be7763d3adf36a23eb00159c759
              model = this.model.get();
              state = model?.state.get();
              if (!state || !model) {
+diff --git a/esm/vs/languages/definitions/yaml/yaml.js b/esm/vs/languages/definitions/yaml/yaml.js
+index 1f5e39b5bf343fc6e579d841dbf98e91c14a9001..a9ded14ab2b97f83014a9f9dab494423a9a0382f 100644
+--- a/esm/vs/languages/definitions/yaml/yaml.js
++++ b/esm/vs/languages/definitions/yaml/yaml.js
+@@ -50,8 +50,14 @@ const language = {
+   numberNaN: /\.(?:nan|Nan|NAN)/,
+   numberDate: /\d{4}-\d\d-\d\d([Tt ]\d\d:\d\d:\d\d(\.\d+)?(( ?[+-]\d\d?(:\d\d)?)|Z)?)?/,
+   escapes: /\\(?:[btnfr\\"']|[0-7][0-7]?|[0-3][0-7]{2})/,
++  blockKey: /"(?:[^"\\]|\\.)*"|'(?:[^']|'')*'|(?![-?:] )[^#'" \t](?:[^#:]|:(?![ \t]))*/,
++  blockValue: /(?:[!&]\S+[ \t]+)*[|>](?:[1-9][+-]?|[+-][1-9]?)?(?:[ \t]+(?:#.*)?)?$/,
+   tokenizer: {
+     root: [
++      // Capture the base indent before consuming a key. A standalone scalar may start at column zero.
++      [/^( *)(?=@blockValue)/, "white", "@blockHeader.$1.0"],
++      [/^---(?= +@blockValue)/, "operators.directivesEnd", "@blockHeader..0"],
++      [/^( *)(?=\S)(?=.*[|>])(?=(?:[-?:] +)*(?:@blockKey:[ \t]+)?@blockValue)/, "white", "@blockHeader.$1.1"],
+       { include: "@whitespace" },
+       { include: "@comment" },
+       // Directive
+@@ -64,7 +70,6 @@ const language = {
+       { include: "@anchor" },
+       { include: "@tagHandle" },
+       { include: "@flowCollections" },
+-      { include: "@blockStyle" },
+       // Numbers
+       [/@numberInteger(?![ \t]*\S+)/, "number"],
+       [/@numberFloat(?![ \t]*\S+)/, "number.float"],
+@@ -143,20 +148,37 @@ const language = {
+         }
+       ]
+     ],
+-    // First line of a Block Style
+-    multiString: [[/^( +).+$/, "string", "@multiStringContinued.$1"]],
+-    // Further lines of a Block Style
+-    //   Workaround for indentation detection
+-    multiStringContinued: [
+-      [
+-        /^( *).+$/,
+-        {
+-          cases: {
+-            "$1==$S2": "string",
+-            "@default": { token: "@rematch", next: "@popall" }
+-          }
+-        }
+-      ]
++    blockHeader: [
++      // In "- key: |2" the key sets the base, but in "- |2" the dash does.
++      [/([-?:])( +)(?=\S)(?!@blockValue)/, ["operators", { token: "white", switchTo: "@blockHeader.$S2 $2.1" }]],
++      [/[-?:](?= )/, "operators"],
++      { include: "@whitespace" },
++      [/(@blockKey)(:)([ \t]+)(?=@blockValue)/, ["type", "operators", "white"]],
++      [/&\S+/, "namespace"],
++      [/!\S+/, "tag"],
++      [/[|>][+-]?([1-9])[+-]?/, { cases: {
++        "$S3==0": { token: "operators", next: "@blockBody..$1" },
++        "@default": { token: "operators", next: "@blockBody.$S2.$1" }
++      } }],
++      [/[|>][+-]?/, "operators", "@blockFirst.$S2.$S3"]
++    ],
++    // A blank line never establishes the indentation of an implicit block.
++    blockFirst: [
++      [/^(?:---|\.\.\.)(?=\s|$)/, { token: "@rematch", next: "@popall" }],
++      [/^($S2 {$S3} *)[^ ].*$/, "string", "@blockBody.$1.0"],
++      { include: "@blockEnd" }
++    ],
++    // Match the required prefix, not the entire indentation of each line.
++    blockBody: [
++      [/^(?:---|\.\.\.)(?=\s|$)/, { token: "@rematch", next: "@popall" }],
++      [/^$S2 {$S3}.*$/, "string"],
++      { include: "@blockEnd" }
++    ],
++    blockEnd: [
++      [/^ *$/, "string"],
++      [/^./, { token: "@rematch", next: "@popall" }],
++      { include: "@whitespace" },
++      { include: "@comment" }
+     ],
+     whitespace: [[/[ \t\r\n]+/, "white"]],
+     // Only line comments
+@@ -179,8 +201,6 @@ const language = {
+       [/\\./, "string.escape.invalid"],
+       [/"/, "string", "@pop"]
+     ],
+-    // Start Block Scalar
+-    blockStyle: [[/[>|][0-9]*[+-]?$/, "operators", "@multiString"]],
+     // Numbers in Flow Collections (terminate with ,]})
+     flowNumber: [
+       [/@numberInteger(?=[ \t]*[,\]\}])/, "number"],

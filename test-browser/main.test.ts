@@ -331,6 +331,42 @@ test('a clean consumer loads editors, styles and language grammars only on deman
     expect(inlineYamlMessages).toContain('string')
     expect(inlineYamlMessages).toContain('boolean')
     expect(schemaRequests).toEqual([])
+    // Test the grammar directly, without semantic colors or assistance from a consumer’s parser.
+    const yamlTokens = async (lines: Array<string>) => page.evaluate(`window.monaco.editor.tokenize(${JSON.stringify(lines.join('\n'))}, 'yaml').map(line => line.map(token => token.type))`) as Promise<Array<Array<string>>>
+    await page.waitForFunction('window.monaco.editor.tokenize(\'key: value\', \'yaml\')[0].some(token => token.type === \'type.yaml\')')
+    for (const header of ['|2-', '>-2 # folded', '|+', '>']) {
+      const tokens = await yamlTokens([
+        `  replacement: ${header}`,
+        ' ',
+        '        if (!response.body) {',
+        '          throw new TypeError()',
+        '',
+        '        }',
+        '        const body: ReadableStream = response.body',
+        header.includes('2') ? '    key: still a string' : '        # still a string',
+        '  sibling: value',
+      ])
+      expect(tokens[0]).toContain('type.yaml')
+      for (const index of [2, 3, 5, 6, 7]) {
+        expect(tokens[index]).toEqual(['string.yaml'])
+      }
+      expect(tokens[8]).toContain('type.yaml')
+    }
+    const sequence = await yamlTokens(['- name: |2', '      more: indented', '    still: text', '  next: |-', '  empty: >', '- |2-', '  key: text', '- next: value'])
+    for (const index of [1, 2, 6]) {
+      expect(sequence[index]).toEqual(['string.yaml'])
+    }
+    for (const index of [0, 3, 4, 7]) {
+      expect(sequence[index]).toContain('type.yaml')
+    }
+    const stream = await yamlTokens(['--- |', 'key: root text', '...', '---', '"a: b": &code !!str |2- # keep spaces', '    more: text', '  key: text', '# outside', 'next: value'])
+    expect(stream[1]).toEqual(['string.yaml'])
+    expect(stream[2]).toContain('operators.documentEnd.yaml')
+    expect(stream[4]).toContain('comment.yaml')
+    expect(stream[5]).toEqual(['string.yaml'])
+    expect(stream[6]).toEqual(['string.yaml'])
+    expect(stream[7]).toEqual(['comment.yaml'])
+    expect(stream[8]).toContain('type.yaml')
     // Schema values also work as ghost text, including normal typing and Tab acceptance.
     const sortSchema = {
       type: 'object',
