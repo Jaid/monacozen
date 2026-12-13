@@ -62,6 +62,11 @@ describe('vitePluginLibIntermediate', () => {
       })
       const closeBundle = plugin.closeBundle as unknown as () => Promise<void>
       await closeBundle()
+      expect(await fs.readJson(join(folder, 'out/intermediate/tsconfig.json'))).toMatchObject({
+        extends: '../../tsconfig.intermediate.json',
+        files: ['src/entry.ts'],
+        include: [],
+      })
       const packageJson = await fs.readJson(join(folder, 'out/intermediate/package.json')) as {
         dependencies?: Record<string, string>
         peerDependencies?: Record<string, string>

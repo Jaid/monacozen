@@ -237,7 +237,18 @@ const vitePluginLibIntermediate = (options: VitePluginLibIntermediateOptions = {
           default: './src/entry.ts',
         },
       }
+      // Bundle the generated entry with the declaration project's types, not the workspace's build tools.
+      const configPath = relative(resolvedOptions.outputFolder, resolvedOptions.declarationTsconfig).replaceAll('\\', '/')
       await Promise.all([
+        fs.outputJson(`${resolvedOptions.outputFolder}/tsconfig.json`, {
+          extends: configPath.startsWith('.') ? configPath : `./${configPath}`,
+          compilerOptions: {
+            emitDeclarationOnly: false,
+            noEmit: true,
+          },
+          files: ['src/entry.ts'],
+          include: [],
+        }, {spaces: 2}),
         fs.outputFile(`${resolvedOptions.outputFolder}/src/entry.ts`, "export {default} from './main.js'\nexport * from './main.js'\n"),
         fs.outputJson(`${resolvedOptions.outputFolder}/package.json`, packageJson, {spaces: 2}),
         copyIfExists('license.txt', `${resolvedOptions.outputFolder}/license.txt`),
