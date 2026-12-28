@@ -1,9 +1,7 @@
 import type {Plugin, UserConfig} from 'vite'
 
 import {createHash} from 'node:crypto'
-import {dirname, join, posix, relative} from 'node:path'
-
-import fs from 'fs-extra'
+import {dirname, join, posix, relative, resolve} from 'node:path'
 
 import {extractInlineFonts, hashFont} from './extractInlineFonts.ts'
 
@@ -34,19 +32,16 @@ type PackageJson = {
   peerDependencies?: Record<string, string>
 } & Record<string, unknown>
 
-const defaults = {
-  bundleDependencies: [] as ReadonlyArray<string>,
+const defaults: Required<VitePluginLibIntermediateOptions> = {
+  bundleDependencies: [],
   codeSplitting: false,
-  cssGroups: [] as ReadonlyArray<{
-    include: RegExp
-    name: string
-  }>,
+  cssGroups: [],
   declarationTsconfig: 'tsconfig.intermediate.json',
   entry: 'src/main.tsx',
   extractFonts: false,
   outputFolder: 'out/intermediate',
-  vendoredDeclarations: [] as ReadonlyArray<VendoredDeclaration>,
-} satisfies Required<VitePluginLibIntermediateOptions>
+  vendoredDeclarations: [],
+}
 const makeDependencyPattern = (dependencies: ReadonlyArray<string>) => {
   if (!dependencies.length) {
     return /^$/u
@@ -69,35 +64,36 @@ const removeBundledDependencies = (packageJson: PackageJson, bundledDependencies
   }
 }
 const copyIfExists = async (source: string, target: string) => {
-  if (await fs.pathExists(source)) {
-    await fs.copy(source, target)
+  const file = Bun.file(source)
+  if (await file.exists()) {
+    await Bun.write(target, file)
   }
 }
-const vendorDeclarations = async (outputFolder: string, declarations: ReadonlyArray<VendoredDeclaration>) => {
+const vendorDeclarations = async (root: string, outputFolder: string, declarations: ReadonlyArray<VendoredDeclaration>) => {
   if (!declarations.length) {
     return
   }
   const sourceFolder = join(outputFolder, 'src')
-  const files = await fs.readdir(sourceFolder, {
-    recursive: true,
-    encoding: 'utf8',
+  const files = new Bun.Glob('**/*.d.ts').scan({
+    cwd: sourceFolder,
+    absolute: true,
   })
-  const declarationFiles = files.filter(file => file.endsWith('.d.ts'))
-  for (const declaration of declarations) {
-    for (const file of declarationFiles) {
-      const target = join(sourceFolder, file)
+  for await (const target of files) {
+    const original = await Bun.file(target).text()
+    let text = original
+    for (const declaration of declarations) {
       const importedPath = relative(dirname(target), join(sourceFolder, declaration.output)).replaceAll('\\', '/').replace(/\.d\.ts$/u, '.js')
       const moduleTarget = importedPath.startsWith('.') ? importedPath : `./${importedPath}`
-      let text = await fs.readFile(target, 'utf8')
       for (const quote of ["'", '"']) {
         text = text.replaceAll(quote + declaration.module + quote, () => quote + moduleTarget + quote)
       }
-      await fs.writeFile(target, text)
     }
-    await Promise.all([
-      fs.copy(declaration.source, join(sourceFolder, declaration.output)),
-      fs.copy(declaration.source, join(outputFolder, declaration.output)),
-    ])
+    if (text !== original) {
+      await Bun.write(target, text)
+    }
+  }
+  for (const {output, source} of declarations) {
+    await Bun.write(join(sourceFolder, output), Bun.file(resolve(root, source)))
   }
 }
 const vitePluginLibIntermediate = (options: VitePluginLibIntermediateOptions = {}): Plugin => {
@@ -106,17 +102,19 @@ const vitePluginLibIntermediate = (options: VitePluginLibIntermediateOptions = {
     ...options,
   }
   const bundledDependencies = new Set(resolvedOptions.bundleDependencies)
-  let dependencyPattern = /^$/u
+  let root = process.cwd()
   return {
     name: 'lib-intermediate',
-    async config() {
-      const packageJson = await fs.readJson('package.json') as PackageJson
+    apply: 'build',
+    async config({root: projectRoot}) {
+      root = resolve(projectRoot ?? '.')
+      const packageJson = await Bun.file(join(root, 'package.json')).json() as PackageJson
       const runtimeDependencies = [
         ...Object.keys(packageJson.dependencies ?? {}),
         ...Object.keys(packageJson.optionalDependencies ?? {}),
         ...Object.keys(packageJson.peerDependencies ?? {}),
       ]
-      dependencyPattern = makeDependencyPattern(runtimeDependencies.filter(dependency => !bundledDependencies.has(dependency)))
+      const dependencyPattern = makeDependencyPattern(runtimeDependencies.filter(dependency => !bundledDependencies.has(dependency)))
       const config: UserConfig = {
         base: './',
         build: {
@@ -203,8 +201,7 @@ const vitePluginLibIntermediate = (options: VitePluginLibIntermediateOptions = {
             }))
           }
         }
-        // Keep styles attached to their owning chunks, not the public entry.
-        // Consumer bundlers then load each stylesheet with its lazy JavaScript chunk.
+        // Keep CSS imports in their owning chunks so consumer bundlers load styles lazily.
         for (const chunk of Object.values(bundle)) {
           if (chunk.type !== 'chunk') {
             continue
@@ -220,39 +217,35 @@ const vitePluginLibIntermediate = (options: VitePluginLibIntermediateOptions = {
         }
       },
     },
-    async closeBundle() {
-      const declarationBuild = Bun.spawn(['bun', 'x', 'tsc', '--project', resolvedOptions.declarationTsconfig], {
-        stderr: 'inherit',
-        stdout: 'inherit',
-      })
-      if (await declarationBuild.exited !== 0) {
-        throw new Error('Declaration build failed.')
-      }
-      await vendorDeclarations(resolvedOptions.outputFolder, resolvedOptions.vendoredDeclarations)
-      const packageJson = await fs.readJson('package.json') as PackageJson
+    async writeBundle() {
+      const output = resolve(root, resolvedOptions.outputFolder)
+      const declarationTsconfig = resolve(root, resolvedOptions.declarationTsconfig)
+      await Bun.$`bun x tsc --project ${declarationTsconfig}`
+      await vendorDeclarations(root, output, resolvedOptions.vendoredDeclarations)
+      const packageJson = await Bun.file(join(root, 'package.json')).json() as PackageJson
       removeBundledDependencies(packageJson, bundledDependencies)
       packageJson.exports = {
         '.': {
           types: './src/main.d.ts',
-          default: './src/entry.ts',
+          default: './src/main.js',
         },
       }
-      // Bundle the generated entry with the declaration project's types, not the workspace's build tools.
-      const configPath = relative(resolvedOptions.outputFolder, resolvedOptions.declarationTsconfig).replaceAll('\\', '/')
+      // Bundil must see the declaration project’s ambient types, not the workspace’s build tools.
+      const configPath = relative(output, declarationTsconfig).replaceAll('\\', '/')
+      const tsconfig = {
+        extends: configPath.startsWith('.') ? configPath : `./${configPath}`,
+        compilerOptions: {
+          emitDeclarationOnly: false,
+          noEmit: true,
+        },
+        files: ['src/main.d.ts'],
+        include: [],
+      }
       await Promise.all([
-        fs.outputJson(`${resolvedOptions.outputFolder}/tsconfig.json`, {
-          extends: configPath.startsWith('.') ? configPath : `./${configPath}`,
-          compilerOptions: {
-            emitDeclarationOnly: false,
-            noEmit: true,
-          },
-          files: ['src/entry.ts'],
-          include: [],
-        }, {spaces: 2}),
-        fs.outputFile(`${resolvedOptions.outputFolder}/src/entry.ts`, "export {default} from './main.js'\nexport * from './main.js'\n"),
-        fs.outputJson(`${resolvedOptions.outputFolder}/package.json`, packageJson, {spaces: 2}),
-        copyIfExists('license.txt', `${resolvedOptions.outputFolder}/license.txt`),
-        copyIfExists('readme.md', `${resolvedOptions.outputFolder}/readme.md`),
+        Bun.write(join(output, 'tsconfig.json'), JSON.stringify(tsconfig, null, 2)),
+        Bun.write(join(output, 'package.json'), JSON.stringify(packageJson, null, 2)),
+        copyIfExists(join(root, 'license.txt'), join(output, 'license.txt')),
+        copyIfExists(join(root, 'readme.md'), join(output, 'readme.md')),
       ])
     },
   }

@@ -22,10 +22,10 @@
     }
   },
   "scripts": {
-    "build": "bun run readme && bun run vite build && bundil out/intermediate --precompiled --runtime-entry-file src/main.js --copy-files assets --dts-strategy bundle --output-folder ../../dist --mode production",
+    "build": "bun run readme && bun run vite build && bundil out/intermediate --precompiled --copy-files assets --dts-strategy bundle --output-folder ../../dist --mode production",
     "lint": "bunx --bun eslint . --max-warnings 0",
     "readme": "bun tldw",
-    "test": "bun test --max-concurrency 1 ./test ./packages",
+    "test": "bun test ./test ./packages",
     "test:browser": "bun run build && bun test ./test-browser/main.test.ts",
     "typecheck": "bun check --no-script && bun check --no-script -p tsconfig.intermediate.json",
     "vite": "bunx --bun vite --configLoader native"
@@ -70,6 +70,7 @@
     "@vitejs/plugin-react": "6.4.0",
     "@types/bun": "1.5.0",
     "@types/fs-extra": "11.0.4",
+    "@types/node": "26.6.12",
     "@types/react": "19.3.4",
     "@types/react-dom": "19.3.0"
   },

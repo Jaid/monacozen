@@ -13,7 +13,7 @@ export type VitePluginAddMonacoLanguagesOptions = {
   languages: ReadonlyArray<MonacoLanguage>
 }
 
-const vitePluginAddMonacoLanguages = ({languages}: VitePluginAddMonacoLanguagesOptions): Plugin => {
+const vitePluginAddMonacoLanguages = ({languages}: VitePluginAddMonacoLanguagesOptions) => {
   const ids = new Set<string>
   for (const {id, module} of languages) {
     if (!id || !module || ids.has(id)) {
@@ -27,36 +27,35 @@ const vitePluginAddMonacoLanguages = ({languages}: VitePluginAddMonacoLanguagesO
     config() {
       return {optimizeDeps: {exclude: ['monaco-editor', ...languages.map(language => language.module)]}}
     },
-    transform(code, id) {
-      const normalized = id.replaceAll('\\', '/').split('?')[0]
-      const entry = normalized.endsWith('/monaco-editor/esm/vs/index.js')
-      const legacyEntry = normalized.endsWith('/monaco-editor/esm/vs/editor/editor.main.js')
-      if (!entry && !legacyEntry || !languages.length) {
-        return
-      }
-      const api = entry ? './editor/editor.api.js' : './editor.api.js'
-      return {
-        code: flattenString.lines(
-          code,
-          `import {languages as __addedMonacoLanguages} from ${JSON.stringify(api)};`,
-          languages.map(({module, ...registration}) => {
-            const languageId = JSON.stringify(registration.id)
-            return flattenString.lines(
-              `__addedMonacoLanguages.register(${JSON.stringify(registration)});`,
-              `__addedMonacoLanguages.registerTokensProviderFactory(${languageId}, {`,
-              '  async create() {',
-              `    const {default: definition} = await import(${JSON.stringify(module)});`,
-              `    __addedMonacoLanguages.setLanguageConfiguration(${languageId}, definition.configuration);`,
-              '    return definition.language;',
-              '  }',
-              '});',
-            )
-          }),
-        ),
-        map: null,
-      }
+    transform: {
+      filter: {id: /\/monaco-editor\/esm\/vs\/index\.js(?:\?|$)/u},
+      handler(this: void, code) {
+        if (!languages.length) {
+          return
+        }
+        return {
+          code: flattenString.lines(
+            code,
+            "import {languages as __addedMonacoLanguages} from './editor/editor.api.js';",
+            languages.map(({module, ...registration}) => {
+              const languageId = JSON.stringify(registration.id)
+              return flattenString.lines(
+                `__addedMonacoLanguages.register(${JSON.stringify(registration)});`,
+                `__addedMonacoLanguages.registerTokensProviderFactory(${languageId}, {`,
+                '  async create() {',
+                `    const {default: definition} = await import(${JSON.stringify(module)});`,
+                `    __addedMonacoLanguages.setLanguageConfiguration(${languageId}, definition.configuration);`,
+                '    return definition.language;',
+                '  }',
+                '});',
+              )
+            }),
+          ),
+          map: null,
+        }
+      },
     },
-  }
+  } satisfies Plugin
 }
 
 export default vitePluginAddMonacoLanguages

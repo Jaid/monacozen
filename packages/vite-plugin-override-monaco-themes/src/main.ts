@@ -16,8 +16,6 @@ const themeExportByName = {
   vs: 'vs',
   'vs-dark': 'vs_dark',
 } satisfies Record<MonacoThemeName, string>
-const monacoThemesModuleSuffix = '/monaco-editor/esm/vs/editor/standalone/common/themes.js'
-const normalizeId = (id: string) => id.replaceAll('\\', '/')
 const makeOverrideStatements = (options: VitePluginOverrideMonacoThemesOptions) => {
   return Object.entries(options).map(([themeName, override]) => {
     if (!override.colors || !Object.keys(override.colors).length) {
@@ -27,18 +25,18 @@ const makeOverrideStatements = (options: VitePluginOverrideMonacoThemesOptions) 
     return `Object.assign(${themeExport}.colors, ${JSON.stringify(override.colors)});`
   })
 }
-const vitePluginOverrideMonacoThemes = (options: VitePluginOverrideMonacoThemesOptions = {}): Plugin => ({
+const vitePluginOverrideMonacoThemes = (options: VitePluginOverrideMonacoThemesOptions = {}) => ({
   enforce: 'pre',
   name: 'override-monaco-themes',
-  transform(code, id) {
-    if (!normalizeId(id).endsWith(monacoThemesModuleSuffix)) {
-      return
-    }
-    return {
-      code: flattenString.lines(code, makeOverrideStatements(options)),
-      map: null,
-    }
+  transform: {
+    filter: {id: /\/monaco-editor\/esm\/vs\/editor\/standalone\/common\/themes\.js(?:\?|$)/u},
+    handler(this: void, code) {
+      return {
+        code: flattenString.lines(code, makeOverrideStatements(options)),
+        map: null,
+      }
+    },
   },
-})
+} satisfies Plugin)
 
 export default vitePluginOverrideMonacoThemes

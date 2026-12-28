@@ -1,86 +1,75 @@
 import {describe, expect, test} from 'bun:test'
-import {randomUUID} from 'node:crypto'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 
 import fs from 'fs-extra'
+import {build} from 'vite'
 
 import {extractInlineFonts} from '../src/extractInlineFonts.ts'
 import vitePluginLibIntermediate from '../src/main.ts'
 
 describe('vitePluginLibIntermediate', () => {
-  test('configures the Bundil intermediate layout', async () => {
-    const plugin = vitePluginLibIntermediate({
-      bundleDependencies: ['monaco-editor'],
-    })
-    const configHook = plugin.config as unknown as () => Promise<{
-      base: string
-      build: {
-        lib: {entry: string}
-        outDir: string
-        rolldownOptions: {
-          external: (id: string) => boolean
-          output: {
-            codeSplitting: boolean
-            entryFileNames: string
-            minify: boolean
-          }
-        }
-      }
-    }>
-    const config = await configHook()
-    expect(config.base).toBe('./')
-    expect(config.build.outDir).toBe('out/intermediate')
-    expect(config.build.lib.entry).toBe('src/main.tsx')
-    expect(config.build.rolldownOptions.output.entryFileNames).toBe('src/main.js')
-    expect(config.build.rolldownOptions.output.codeSplitting).toBe(false)
-    expect(config.build.rolldownOptions.output.minify).toBe(true)
-    expect(config.build.rolldownOptions.external('react')).toBe(true)
-    expect(config.build.rolldownOptions.external('monaco-editor')).toBe(false)
-    expect(config.build.rolldownOptions.external('not-a-dependency')).toBe(false)
-  })
-  test('removes empty dependency fields after bundling', async () => {
-    const folder = join(tmpdir(), `vite-plugin-lib-intermediate-${randomUUID()}`)
-    const previousFolder = process.cwd()
-    const originalSpawn = Bun.spawn
-    await fs.outputJson(join(folder, 'package.json'), {
-      dependencies: {
-        'monaco-editor': '0.56.0',
+  test('builds a self-contained Bundil input while keeping peer imports external', async () => {
+    await using fixture = await fs.promises.mkdtempDisposable(join(tmpdir(), 'lib-intermediate-'))
+    const root = fixture.path
+    const output = join(root, 'out/intermediate')
+    const peerDependencies = {external: '*'}
+    await Bun.write(join(root, 'package.json'), JSON.stringify({
+      name: 'fixture',
+      type: 'module',
+      dependencies: {bundled: '*'},
+      peerDependencies,
+    }))
+    await Bun.write(join(root, 'tsconfig.intermediate.json'), JSON.stringify({
+      compilerOptions: {
+        declaration: true,
+        emitDeclarationOnly: true,
+        module: 'preserve',
+        outDir: output,
+        rootDir: '.',
+        types: [],
       },
-      peerDependencies: {
-        react: '^19.3.0',
-      },
+      include: ['src'],
+    }))
+    await Bun.write(join(root, 'src/main.ts'), "import 'external/side-effect'\nexport {default} from 'bundled'\n")
+    await Bun.write(join(root, 'src/peer.d.ts'), "declare module 'external/side-effect'\n")
+    await Bun.write(join(root, 'node_modules/bundled/package.json'), JSON.stringify({main: 'index.js'}))
+    await Bun.write(join(root, 'node_modules/bundled/index.js'), 'export default 42')
+    await Bun.write(join(root, 'node_modules/bundled/index.d.ts'), 'declare const answer: number; export default answer')
+    await build({
+      root,
+      configFile: false,
+      logLevel: 'error',
+      plugins: [vitePluginLibIntermediate({
+        entry: 'src/main.ts',
+        bundleDependencies: ['bundled'],
+        vendoredDeclarations: [{
+          module: 'bundled',
+          source: 'node_modules/bundled/index.d.ts',
+          output: 'answer.d.ts',
+        }],
+      })],
     })
-    await fs.outputFile(join(folder, 'out/intermediate/src/main.js'), 'export default null\n')
-    process.chdir(folder)
-    Bun.spawn = (() => ({
-      exited: Promise.resolve(0),
-    })) as unknown as typeof Bun.spawn
-    try {
-      const plugin = vitePluginLibIntermediate({
-        bundleDependencies: ['monaco-editor'],
-      })
-      const closeBundle = plugin.closeBundle as unknown as () => Promise<void>
-      await closeBundle()
-      expect(await fs.readJson(join(folder, 'out/intermediate/tsconfig.json'))).toMatchObject({
-        extends: '../../tsconfig.intermediate.json',
-        files: ['src/entry.ts'],
-        include: [],
-      })
-      const packageJson = await fs.readJson(join(folder, 'out/intermediate/package.json')) as {
-        dependencies?: Record<string, string>
-        peerDependencies?: Record<string, string>
-      }
-      expect(packageJson.dependencies).toBeUndefined()
-      expect(packageJson.peerDependencies).toEqual({
-        react: '^19.3.0',
-      })
-    } finally {
-      Bun.spawn = originalSpawn
-      process.chdir(previousFolder)
-      await fs.remove(folder)
-    }
-  })
+    const entry = await Bun.file(join(output, 'src/main.js')).text()
+    expect(entry).toContain('external/side-effect')
+    expect(entry).not.toContain('bundled')
+    expect(await Bun.file(join(output, 'src/main.d.ts')).text()).toContain('./answer.js')
+    expect(await Bun.file(join(output, 'src/answer.d.ts')).exists()).toBe(true)
+    const manifest: unknown = await Bun.file(join(output, 'package.json')).json()
+    expect(manifest).not.toHaveProperty('dependencies')
+    expect(manifest).toMatchObject({
+      peerDependencies,
+      exports: {'.': {
+        types: './src/main.d.ts',
+        default: './src/main.js',
+      }},
+    })
+    expect(await Bun.file(join(output, 'tsconfig.json')).json()).toMatchObject({
+      extends: '../../tsconfig.intermediate.json',
+      files: ['src/main.d.ts'],
+      include: [],
+    })
+  }, {timeout: 15_000})
   test('extracts base64 fonts with names from their font faces', () => {
     const regular = Buffer.from('regular').toBase64()
     const italic = Buffer.from('italic').toBase64()
