@@ -1,20 +1,7 @@
-import type {EditorFont, MonacoOptions} from '../types.ts'
-import type {editor} from 'monaco-editor/editor/editor.api'
+import type {MonacoOptions} from '../types.ts'
 
-export const fontOptions = {
-  antimono: {
-    disableMonospaceOptimizations: true,
-    fontFamily: 'Antimono, monospace',
-  },
-  dense: {
-    disableMonospaceOptimizations: true,
-    fontFamily: 'sans-serif',
-  },
-  mono: {
-    disableMonospaceOptimizations: false,
-    fontFamily: 'monospace',
-  },
-} satisfies Record<EditorFont, Pick<editor.IStandaloneEditorConstructionOptions, 'disableMonospaceOptimizations' | 'fontFamily'>>
+import {editor} from 'monaco-editor/editor/editor.api'
+
 export const defaultOptions = {
   accessibilitySupport: 'off',
   contextmenu: true,
@@ -62,7 +49,7 @@ export const defaultOptions = {
   wrappingIndent: 'deepIndent',
   wrappingStrategy: 'advanced',
   lightbulb: {
-    enabled: 'off' as editor.ShowLightbulbIconMode,
+    enabled: editor.ShowLightbulbIconMode.Off,
   },
   hover: {
     delay: 100,
@@ -85,8 +72,3 @@ export const defaultOptions = {
     },
   },
 } satisfies MonacoOptions
-export const resolveMonacoOptions = (font: EditorFont = 'antimono', monaco?: MonacoOptions | true) => ({
-  ...defaultOptions,
-  ...monaco === true ? {} : monaco,
-  ...fontOptions[font],
-})

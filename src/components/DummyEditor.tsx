@@ -2,8 +2,7 @@ import type {DummyEditorProps} from '../types.ts'
 
 import {useImperativeHandle, useLayoutEffect, useRef} from 'react'
 
-import {fontOptions} from '../lib/options.ts'
-import {useFont} from '../lib/useFont.ts'
+import {fontOptions, useFont} from '../lib/useFont.ts'
 
 const DummyEditor = ({dark = true, font = 'antimono', height = '100%', width = '100%', schema: _schema, onChange, onMount, ref, style, wrapperProps, value, defaultValue, ...props}: DummyEditorProps) => {
   useFont(font)

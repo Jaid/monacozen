@@ -11,7 +11,7 @@ import overrideMonacoThemesPlugin from 'vite-plugin-override-monaco-themes'
 const config: UserConfig = {
   resolve: {
     alias: {
-      // monaco-worker-manager still imports the pre-0.57 worker entry path.
+      // monaco-worker-manager imports the filesystem path rather than the package export.
       'monaco-editor/esm/vs/editor/editor.worker.js': 'monaco-editor/editor/editor.worker.js',
     },
   },
@@ -95,7 +95,7 @@ const config: UserConfig = {
       extractFonts: true,
       cssGroups: [{
         name: 'monaco',
-        include: /^(?:editor|monaco)-.*\.css$/u,
+        include: /^(?:editor|monaco)-.*\.css$/iu,
       }],
       bundleDependencies: [
         '@monaco-editor/react',

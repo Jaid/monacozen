@@ -1,15 +1,27 @@
 import type {EditorFont} from '../types.ts'
+import type {editor} from 'monaco-editor/editor/editor.api'
 
 import {useEffect, useState} from 'react'
+
+export const fontOptions = {
+  antimono: {
+    disableMonospaceOptimizations: true,
+    fontFamily: 'Antimono, monospace',
+  },
+  dense: {
+    disableMonospaceOptimizations: true,
+    fontFamily: 'sans-serif',
+  },
+  mono: {
+    disableMonospaceOptimizations: false,
+    fontFamily: 'monospace',
+  },
+} satisfies Record<EditorFont, Pick<editor.IStandaloneEditorConstructionOptions, 'disableMonospaceOptimizations' | 'fontFamily'>>
 
 let antimonoPromise: Promise<void> | undefined
 const importAntimono = async () => {
   const {default: family} = await import('../styles/antimono.ts')
   await document.fonts.load(`14px ${family}`)
-}
-export const loadAntimono = () => {
-  antimonoPromise ??= importAntimono()
-  return antimonoPromise
 }
 export const useFont = (font: EditorFont) => {
   const [loaded, setLoaded] = useState(false)
@@ -19,9 +31,8 @@ export const useFont = (font: EditorFont) => {
       return
     }
     let active = true
-    // Effects return cleanup synchronously; both promise outcomes are handled here.
-    // eslint-disable-next-line promise/prefer-await-to-then
-    void loadAntimono().then(() => {
+    antimonoPromise ??= importAntimono()
+    void antimonoPromise.then(() => {
       if (active) {
         setLoaded(true)
       }

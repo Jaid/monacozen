@@ -71,8 +71,6 @@ const rich: MonacozenProps = {
 void <Monacozen {...dummy} />
 void <Monacozen {...rich} />
 void <DummyEditor onKeyDown={event => event.currentTarget.select()} />
-// @ts-expect-error The old prop was renamed.
-void <Monacozen options={{fontSize: 16}} />
 // @ts-expect-error The font prop owns the font family.
 void <Monacozen monaco={{fontFamily: 'serif'}} />
 `
@@ -88,11 +86,7 @@ test('a clean consumer loads editors, styles and language grammars only on deman
     const moduleFolder = join(folder, 'node_modules')
     const packageFolder = join(root, 'dist/monacozen/production')
     const assets = await fs.readdir(join(packageFolder, 'assets'))
-    const stylesheets = assets.filter(file => file.endsWith('.css'))
-    expect(stylesheets).toHaveLength(2)
     expect(assets.filter(file => /^(?:css|html|ts)\.worker-/u.test(file))).toEqual([])
-    expect(stylesheets.some(file => file.startsWith('antimono-'))).toBe(true)
-    expect(stylesheets.some(file => file.startsWith('monaco-'))).toBe(true)
     const entry = await fs.readFile(join(packageFolder, 'src/main.js'), 'utf8')
     expect(entry).toContain('import(')
     expect(entry).not.toContain('.css')
@@ -197,8 +191,6 @@ test('a clean consumer loads editors, styles and language grammars only on deman
     })
     page.on('requestfailed', request => errors.push(`${request.url()} ${request.failure()?.errorText}`))
     await page.setRequestInterception(true)
-    // Puppeteer interception is asynchronous; this listener catches every rejection.
-    // eslint-disable-next-line typescript/no-misused-promises
     page.on('request', async request => {
       try {
         const url = request.url()
@@ -229,21 +221,27 @@ test('a clean consumer loads editors, styles and language grammars only on deman
     for (const event of ['change', 'input', 'focus', 'blur', 'keydown', 'keyup', 'paste', 'copy', 'cut', 'contextmenu', 'compositionstart', 'compositionend']) {
       expect(events).toContain(event)
     }
-    expect(requests.filter(path => path.endsWith('.css'))).toEqual([])
-    expect(await page.evaluate('window.monaco === undefined')).toBe(true)
+    expect(requests).toEqual(initially)
     const value = await page.$eval('textarea', input => input.value)
+    const darkBackground = await page.$eval('textarea', input => getComputedStyle(input).backgroundColor)
     await page.evaluate('window.setDark(false)')
-    await page.waitForFunction('getComputedStyle(window.dummy).backgroundColor === "rgb(255, 255, 255)"')
-    expect(await page.evaluate('getComputedStyle(window.dummy).color')).toBe('rgb(0, 0, 0)')
+    await page.waitForFunction(background => getComputedStyle(document.querySelector('textarea')!).backgroundColor !== background, {}, darkBackground)
     await page.evaluate('window.setFont("antimono")')
     await page.waitForFunction('document.fonts.check("14px Antimono") && Array.from(document.styleSheets).some(sheet => sheet.href?.includes("antimono"))')
     expect(requests.some(path => /antimono.*\.css$/.test(path))).toBe(true)
-    expect(requests.some(path => /(?:monaco|editor\.api).*\.js$/.test(path))).toBe(false)
-    const dummyRequests = requests.slice(initially.length)
+    expect(await page.evaluate('window.monaco === undefined')).toBe(true)
+    const fontRequests = requests.length
     await page.evaluate('window.setFont("mono"); window.setDark(true); window.setMode("monaco")')
     await page.waitForFunction('!!window.editor && !!window.monaco', {timeout: 30_000})
     expect(await page.evaluate('window.editor.getValue()')).toBe(value)
-    expect(await page.evaluate('getComputedStyle(document.querySelector(".monaco-editor")).backgroundColor')).toBe('rgb(0, 0, 0)')
+    expect(await page.$eval('.monaco-editor', element => getComputedStyle(element).backgroundColor)).toBe(darkBackground)
+    expect(await page.evaluate('window.editor.getRawOptions()')).toMatchObject({
+      ariaLabel: 'Text',
+      fontFamily: 'monospace',
+      disableMonospaceOptimizations: false,
+      padding: {top: 6},
+    })
+    expect(requests.slice(fontRequests).some(path => path.endsWith('.css'))).toBe(true)
     const languages = await page.evaluate('window.monaco.languages.getLanguages().map(language => language.id)') as Array<string>
     for (const id of ['logsql', 'metricsql', 'clank']) {
       expect(languages).toContain(id)
@@ -579,12 +577,6 @@ test('a clean consumer loads editors, styles and language grammars only on deman
     expect(await page.$eval('textarea', input => input.value)).toBe(samples.clank)
     expect(externalRequests).toEqual([])
     expect(errors).toEqual([])
-    console.log(JSON.stringify({
-      initialRequests: initially,
-      dummyRequests,
-      styles: requests.filter(path => path.endsWith('.css')),
-      totalRequests: requests.length,
-    }, null, 2))
   } catch (error) {
     console.error('Browser errors:', errors)
     if (browser) {

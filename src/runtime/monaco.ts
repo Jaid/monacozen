@@ -13,22 +13,8 @@ const getWorkerModule = (label: string) => {
     case 'json': {
       return import('monaco-editor/languages/features/json/json.worker?worker')
     }
-    case 'css':
-    case 'scss':
-    case 'less': {
-      return import('monaco-editor/languages/features/css/css.worker?worker')
-    }
-    case 'html':
-    case 'handlebars':
-    case 'razor': {
-      return import('monaco-editor/languages/features/html/html.worker?worker')
-    }
     case 'yaml': {
-      return import('./yaml.worker.ts?worker')
-    }
-    case 'typescript':
-    case 'javascript': {
-      return import('monaco-editor/languages/features/typescript/ts.worker?worker')
+      return import('monaco-yaml/yaml.worker.js?worker')
     }
     default: {
       return import('monaco-editor/editor/common/services/editorWebWorkerMain?worker')
@@ -45,9 +31,7 @@ if (!environment?.getWorker && !environment?.getWorkerUrl) {
     },
   }
 }
-// This module is shared by every editor; register the providers only once.
-// Monaco 0.57 moved the legacy worker factory/initialization handshake to this
-// helper. Adapt only monaco-yaml rather than changing the shared editor API.
+// Only monaco-yaml needs the worker initialization handshake with createData.
 const yaml = configureMonacoYaml({
   ...monaco,
   editor: {
@@ -61,34 +45,28 @@ const yaml = configureMonacoYaml({
 
 type SchemaLanguage = 'json' | 'yaml'
 type SchemaEntry = {
-  id: number
-  language: SchemaLanguage
-  modelUri: string
+  fileMatch: Array<string>
   schema: EditorSchema
-  schemaUri: string
+  uri: string
 }
 
-const schemaEntries = new Map<number, SchemaEntry>
-const schemaUriPrefix = 'monacozen://schema/'
+const schemas = {
+  json: new Set<SchemaEntry>,
+  yaml: new Set<SchemaEntry>,
+}
 let nextSchemaId = 1
 let installedJsonSchemaUris = new Set<string>
 let installedYamlSchemaUris = new Set<string>
 let yamlUpdateVersion = 0
 let yamlUpdateQueue = Promise.resolve()
-const schemasFor = (language: SchemaLanguage) => schemaEntries.values().filter(entry => entry.language === language).toArray()
 const syncJsonSchemas = () => {
   const current = jsonDefaults.diagnosticsOptions
   const externalSchemas = (current.schemas ?? []).filter(schema => !installedJsonSchemaUris.has(schema.uri))
-  const schemas = schemasFor('json').map(entry => ({
-    uri: entry.schemaUri,
-    fileMatch: [entry.modelUri],
-    schema: entry.schema,
-  }))
-  installedJsonSchemaUris = new Set(schemas.map(schema => schema.uri))
+  installedJsonSchemaUris = new Set(schemas.json.values().map(entry => entry.uri))
   jsonDefaults.setDiagnosticsOptions({
     ...current,
     enableSchemaRequest: true,
-    schemas: [...externalSchemas, ...schemas],
+    schemas: [...externalSchemas, ...schemas.json],
   })
 }
 const syncYamlSchemas = () => {
@@ -101,13 +79,8 @@ const syncYamlSchemas = () => {
     }
     const current = yaml.getOptions()
     const externalSchemas = (current.schemas ?? []).filter(schema => !installedYamlSchemaUris.has(schema.uri))
-    const schemas = schemasFor('yaml').map(entry => ({
-      uri: entry.schemaUri,
-      fileMatch: [entry.modelUri],
-      schema: entry.schema,
-    }))
-    installedYamlSchemaUris = new Set(schemas.map(schema => schema.uri))
-    await yaml.update({schemas: [...externalSchemas, ...schemas]})
+    installedYamlSchemaUris = new Set(schemas.yaml.values().map(entry => entry.uri))
+    await yaml.update({schemas: [...externalSchemas, ...schemas.yaml]})
   })()
 }
 const syncSchemas = (language: SchemaLanguage) => {
@@ -117,39 +90,26 @@ const syncSchemas = (language: SchemaLanguage) => {
     syncYamlSchemas()
   }
 }
-const getSchemaLanguage = (model: editor.ITextModel): SchemaLanguage | undefined => {
-  const language = model.getLanguageId()
-  if (language === 'json' || language === 'yaml') {
-    return language
-  }
-}
-const emptyDisposable = {dispose() {}}
 
-export const registerModelSchema = (model: editor.ITextModel, schema: EditorSchema | undefined): IDisposable => {
-  const language = getSchemaLanguage(model)
-  if (!schema || !language) {
-    return emptyDisposable
+export const registerModelSchema = (model: editor.ITextModel, schema: EditorSchema): IDisposable | undefined => {
+  const language = model.getLanguageId()
+  if (language !== 'json' && language !== 'yaml') {
+    return
   }
-  const id = nextSchemaId++
-  const entry: SchemaEntry = {
-    id,
-    language,
-    modelUri: model.uri.toString(),
+  const entry = {
+    fileMatch: [model.uri.toString()],
     schema,
-    schemaUri: `${schemaUriPrefix}${id}.json`,
+    uri: `monacozen://schema/${nextSchemaId++}.json`,
   }
-  schemaEntries.set(id, entry)
+  schemas[language].add(entry)
   syncSchemas(language)
   const completions = registerSchemaCompletions(model, () => (language === 'yaml' ? yamlUpdateQueue : Promise.resolve()))
-  let disposed = false
   return {
     dispose() {
-      if (disposed) {
+      if (!schemas[language].delete(entry)) {
         return
       }
-      disposed = true
       completions.dispose()
-      schemaEntries.delete(id)
       syncSchemas(language)
     },
   }

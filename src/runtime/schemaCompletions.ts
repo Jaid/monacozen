@@ -25,8 +25,7 @@ export const registerSchemaCompletions = (model: editor.ITextModel, ready: () =>
       if (!isCurrent()) {
         return
       }
-      // Reuse Monaco's active providers instead of parsing incomplete YAML/JSON again.
-      // This also shares workers, schema references, and language-specific quoting.
+      // Monaco’s providers already handle incomplete documents, schema references and language-specific quoting.
       const providers = StandaloneServices.get(ILanguageFeaturesService).completionProvider.ordered(model)
       const items: Array<languages.InlineCompletion> = []
       const seen = new Set<string>
@@ -48,8 +47,11 @@ export const registerSchemaCompletions = (model: editor.ITextModel, ready: () =>
             const text = completion.insertTextRules && completion.insertTextRules & monaco.languages.CompletionItemInsertTextRule.InsertAsSnippet ? snippetParser.parse(completion.insertText).toString() : completion.insertText
             const range = 'replace' in completion.range ? completion.range.replace : completion.range
             const item = toInlineCompletion(model, position, range, text)
+            if (!item) {
+              continue
+            }
             const key = JSON.stringify([range, text])
-            if (!(item && !seen.has(key))) {
+            if (seen.has(key)) {
               continue
             }
             seen.add(key)
