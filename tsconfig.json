@@ -17,6 +17,7 @@
     "src/**/*.tsx",
     "test/**/*.ts",
     "test/**/*.tsx",
-    "test-browser/**/*.ts"
+    "test-browser/**/*.ts",
+    "test-browser/**/*.tsx"
   ]
 }
