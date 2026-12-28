@@ -6,10 +6,11 @@ const language: languages.IMonarchLanguage = {
   tokenPostfix: '.metricsql',
   unicode: true,
   keywords: ['and', 'or', 'unless', 'default', 'if', 'ifnot', 'bool', 'by', 'without', 'on', 'ignoring', 'group_left', 'group_right', 'offset', 'limit', 'keep_metric_names', 'with', 'WITH'],
+  identifier: /(?:[:A-Z_a-z]|[^\s\p{ASCII}])(?:[\w:]|[^\s\p{ASCII}]|\\.)*/u,
   tokenizer: {
     root: [
       [/\s+/, 'white'],
-      [/#.*$/, 'comment'],
+      [/#.*/, 'comment'],
       [/"/, 'string', '@doubleQuoted'],
       [/'/, 'string', '@singleQuoted'],
       [/`/, 'string', '@rawQuoted'],
@@ -19,12 +20,12 @@ const language: languages.IMonarchLanguage = {
       [/:(?=\s*(?:\d|\]))/, 'delimiter'],
       [/0[Xx][\dA-Fa-f]+\b/, 'number.hex'],
       [/(?:\d[\d_]*(?:\.\d*)?|\.\d+)(?:[Ee][+-]?\d+)?(?:[GKMTk]i?b?)?\b/, 'number'],
-      [/[:A-Z_a-z\u{80}-\u{FFFF}](?:[\w:\u{80}-\u{FFFF}]|\\.)*(?=\s*(?:=~|!~|!=|=(?!=)))/u, 'key'],
-      [/[:A-Z_a-z\u{80}-\u{FFFF}](?:[\w:\u{80}-\u{FFFF}]|\\.)*(?=\s*\()/u, {cases: {
+      [/@identifier(?=\s*(?:=~|!~|!=|=(?!=)))/, 'key'],
+      [/@identifier(?=\s*\()/, {cases: {
         '@keywords': 'keyword',
         '@default': 'type.identifier',
       }}],
-      [/[:A-Z_a-z\u{80}-\u{FFFF}](?:[\w:\u{80}-\u{FFFF}]|\\.)*/u, {cases: {
+      [/@identifier/, {cases: {
         '@keywords': 'keyword',
         '@default': 'identifier',
       }}],

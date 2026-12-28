@@ -1,7 +1,5 @@
 import type {languages} from 'monaco-editor/editor/editor.api'
 
-// Follow stringify-clank: whitespace separates items, single quotes are raw,
-// double quotes use escapes and top-level objects omit their braces.
 const language: languages.IMonarchLanguage = {
   defaultToken: 'string',
   tokenPostfix: '.clank',
@@ -16,11 +14,10 @@ const language: languages.IMonarchLanguage = {
       [/[[\]{}]/, '@brackets'],
       [/[^\s[\]{}]+/, 'string'],
     ],
-    // A backslash has no escape meaning in a single-quoted Clank string.
     singleQuoted: [[/[^']+/, 'string'], [/'/, 'string', '@pop']],
     doubleQuoted: [
       [/[^"\\]+/, 'string'],
-      [/\\["\\nrt]/, 'string.escape'],
+      [/\\(?:["/\\bfnrt]|u[\dA-Fa-f]{4})/, 'string.escape'],
       [/\\./, 'string.escape.invalid'],
       [/"/, 'string', '@pop'],
     ],
