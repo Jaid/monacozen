@@ -1,5 +1,5 @@
 diff --git a/esm/vs/editor/contrib/inlineCompletions/browser/controller/inlineCompletionsController.js b/esm/vs/editor/contrib/inlineCompletions/browser/controller/inlineCompletionsController.js
-index 6643f973bf39cc83b79859754a54426afcf1a010..fde85be7763d3adf36a23eb00159c759ff741316 100644
+index f1d2b6500c1f72c3b590ca4872868c56655730ed..05733e25a2e39c0cc4b87ae52730edd42e51c820 100644
 --- a/esm/vs/editor/contrib/inlineCompletions/browser/controller/inlineCompletionsController.js
 +++ b/esm/vs/editor/contrib/inlineCompletions/browser/controller/inlineCompletionsController.js
 @@ -1,6 +1,7 @@

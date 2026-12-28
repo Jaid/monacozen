@@ -1,141 +1,5 @@
-diff --git a/src/yaml.worker.ts b/src/yaml.worker.ts
-index e2a31fe6ca685a4c19e03d18116a36c4cd7bbbe7..0eef502dd588ba5dc2ec8777389814bb1a08b32f 100644
---- a/src/yaml.worker.ts
-+++ b/src/yaml.worker.ts
-@@ -22,6 +22,7 @@ import type { MonacoYamlOptions } from './index.js'
- 
- import { initialize } from 'monaco-worker-manager/worker'
- import { TextDocument } from 'vscode-languageserver-textdocument'
-+import { isAlias, parseAllDocuments, visit } from 'yaml'
- import { getLanguageService } from 'yaml-language-server/lib/esm/languageservice/yamlLanguageService.js'
- 
- /**
-@@ -125,6 +126,42 @@ export interface YAMLWorker {
-   prepareRename: (uri: string, position: Position) => null | Range | undefined
- }
- 
-+
-+const getRecursiveAliasDiagnostics = (document: TextDocument): Diagnostic[] => {
-+  const text = document.getText()
-+  if (!(text.includes('&') && text.includes('*'))) {
-+    return []
-+  }
-+  const diagnostics: Diagnostic[] = []
-+  try {
-+    for (const yamlDocument of parseAllDocuments(text)) {
-+      visit(yamlDocument, (_key, node, path) => {
-+        if (!isAlias(node)) {
-+          return
-+        }
-+        const target = node.resolve(yamlDocument)
-+        if (!target || !path.includes(target) || !node.range) {
-+          return
-+        }
-+        const [start, end] = node.range
-+        diagnostics.push({
-+          code: 'recursive-alias',
-+          message: `Recursive YAML alias ${String(node)} is not supported.`,
-+          range: {
-+            start: document.positionAt(start),
-+            end: document.positionAt(end)
-+          },
-+          severity: 1,
-+          source: 'YAML'
-+        })
-+      })
-+    }
-+  } catch {
-+    // Let yaml-language-server report ordinary parse failures.
-+  }
-+  return diagnostics
-+}
-+
- const telemetry: Telemetry = {
-   send() {
-     // Do nothing
-@@ -174,53 +211,64 @@ initialize<YAMLWorker, MonacoYamlOptions>(
-           }
-         }
-       }
-+    const withNonRecursiveDocument =
-+      <A extends unknown[], R>(fn: (document: TextDocument, ...args: A) => R) =>
-+      withDocument((document, ...args: A) => {
-+        if (getRecursiveAliasDiagnostics(document).length > 0) {
-+          return undefined
-+        }
-+        return fn(document, ...args)
-+      })
- 
-     ls.configure({ ...languageSettings, format: Boolean(format?.enable) })
- 
-     return {
--      doValidation: withDocument((document) =>
--        ls.doValidation(document, Boolean(languageSettings.isKubernetes))
--      ),
-+      doValidation: withDocument((document) => {
-+        const recursiveAliases = getRecursiveAliasDiagnostics(document)
-+        return recursiveAliases.length > 0
-+          ? recursiveAliases
-+          : ls.doValidation(document, Boolean(languageSettings.isKubernetes))
-+      }),
- 
--      doComplete: withDocument((document, position) =>
-+      doComplete: withNonRecursiveDocument((document, position) =>
-         ls.doComplete(document, position, Boolean(languageSettings.isKubernetes))
-       ),
- 
--      doDefinition: withDocument((document, position) =>
-+      doDefinition: withNonRecursiveDocument((document, position) =>
-         ls.doDefinition(document, { position, textDocument: document })
-       ),
- 
--      doDocumentOnTypeFormatting: withDocument((document, position, ch, options) =>
-+      doDocumentOnTypeFormatting: withNonRecursiveDocument((document, position, ch, options) =>
-         ls.doDocumentOnTypeFormatting(document, { ch, options, position, textDocument: document })
-       ),
- 
--      doHover: withDocument(ls.doHover),
-+      doHover: withNonRecursiveDocument(ls.doHover),
- 
--      doRename: withDocument((document, position, newName) =>
-+      doRename: withNonRecursiveDocument((document, position, newName) =>
-         ls.doRename(document, { newName, position, textDocument: document })
-       ),
- 
--      format: withDocument((document) => ls.doFormat(document, format)),
-+      format: withNonRecursiveDocument((document) => ls.doFormat(document, format)),
- 
-       resetSchema: ls.resetSchema,
- 
--      findDocumentSymbols: withDocument(ls.findDocumentSymbols2),
-+      findDocumentSymbols: withNonRecursiveDocument(ls.findDocumentSymbols2),
- 
--      findLinks: withDocument(ls.findLinks),
-+      findLinks: withNonRecursiveDocument(ls.findLinks),
- 
--      getCodeAction: withDocument((document, range, context) =>
-+      getCodeAction: withNonRecursiveDocument((document, range, context) =>
-         ls.getCodeAction(document, { range, textDocument: document, context })
-       ),
- 
--      getCodeLens: withDocument(ls.getCodeLens),
-+      getCodeLens: withNonRecursiveDocument(ls.getCodeLens),
- 
--      getFoldingRanges: withDocument((document) =>
-+      getFoldingRanges: withNonRecursiveDocument((document) =>
-         ls.getFoldingRanges(document, { lineFoldingOnly: true })
-       ),
- 
--      getSelectionRanges: withDocument(ls.getSelectionRanges),
-+      getSelectionRanges: withNonRecursiveDocument(ls.getSelectionRanges),
- 
--      prepareRename: withDocument((document, position) =>
-+      prepareRename: withNonRecursiveDocument((document, position) =>
-         ls.prepareRename(document, { position, textDocument: document })
-       )
-     }
 diff --git a/yaml.worker.js b/yaml.worker.js
-index beade0d53c9867e63a9c8fb08f5f0ba9dc9808a5..7b428c2e797810f4ed60eccab15582fc060741ea 100644
+index beade0d53c9867e63a9c8fb08f5f0ba9dc9808a5..1ca1d9679456c95faf9e9293f8782726942ea4f7 100644
 --- a/yaml.worker.js
 +++ b/yaml.worker.js
 @@ -11,6 +11,31 @@ var require_json_schema = __commonJS({
@@ -170,7 +34,24 @@ index beade0d53c9867e63a9c8fb08f5f0ba9dc9808a5..7b428c2e797810f4ed60eccab15582fc
  import { initialize } from "monaco-worker-manager/worker";
  import { TextDocument } from "vscode-languageserver-textdocument";
  
-@@ -9617,37 +9642,42 @@ initialize(
+@@ -6812,7 +6837,6 @@ var YAMLValidation = class {
+ // node_modules/yaml-language-server/lib/esm/languageservice/services/yamlFormatter.js
+ import { Range as Range8, Position as Position3, TextEdit as TextEdit2 } from "vscode-languageserver-types";
+ import * as yamlPlugin from "prettier/plugins/yaml";
+-import * as estreePlugin from "prettier/plugins/estree";
+ import { format } from "prettier/standalone";
+ var YAMLFormatter = class {
+   constructor() {
+@@ -6831,7 +6855,7 @@ var YAMLFormatter = class {
+       const text = document.getText();
+       const prettierOptions = {
+         parser: "yaml",
+-        plugins: [yamlPlugin, estreePlugin],
++        plugins: [yamlPlugin],
+         // --- FormattingOptions ---
+         tabWidth: options.tabWidth || options.tabSize,
+         // --- CustomFormatterOptions ---
+@@ -9617,37 +9641,42 @@ initialize(
          }
        }
      };
