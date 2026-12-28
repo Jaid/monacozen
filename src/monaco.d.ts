@@ -1,13 +1,9 @@
-declare module '*.css'
+// The React adapter references the pre-exports Monaco path and the global JSX namespace.
 declare module 'monaco-editor/esm/vs/editor/editor.api' {
   export * from 'monaco-editor/editor/editor.api'
 }
 declare namespace JSX {
   type Element = import('react').JSX.Element
-}
-declare module '*?worker' {
-  const WorkerFactory: new (options?: WorkerOptions) => Worker
-  export default WorkerFactory
 }
 // The helper retains the worker options expected by monaco-yaml.
 declare module 'monaco-editor/internal/common/workers' {
@@ -17,7 +13,7 @@ declare module 'monaco-editor/internal/common/workers' {
     moduleId: string
   }): import('monaco-editor/editor/editor.api').editor.MonacoWebWorker<T>
 }
-// Narrow types for the pinned Monaco runtime's completion bridge.
+// Monaco does not ship declarations for the internal completion APIs.
 declare module 'monaco-editor/editor/common/services/languageFeatures' {
   export const ILanguageFeaturesService: unique symbol
 }

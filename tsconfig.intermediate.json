@@ -8,7 +8,7 @@
     "noEmit": false,
     "outDir": "out/intermediate",
     "rootDir": ".",
-    "types": ["react"]
+    "types": ["react", "vite/client"]
   },
   "include": [
     "src/**/*.ts",

@@ -1,10 +1,7 @@
-import {useState} from 'react'
 import Monacozen from 'monacozen'
+import {useState} from 'react'
 
-const [text, setText] = useState<string>('')
-
-<Monacozen
-  language='typescript'
-  value={text}
-  onChange={value => setText(value ?? '')}
-/>
+export const CodeEditor = () => {
+  const [text, setText] = useState('')
+  return <Monacozen language='typescript' value={text} onChange={value => setText(value ?? '')} />
+}

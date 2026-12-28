@@ -1,20 +1,21 @@
 {
-  "extends": "./node_modules/tsconfig-jaid-react/base.json",
+  "extends": "tsconfig-jaid-react",
   "compilerOptions": {
-    "lib": [
-      "esnext",
-      "dom",
-      "dom.iterable"
-    ],
-    "types": [
-      "bun",
-      "react"
-    ]
+    "lib": ["esnext", "dom", "dom.iterable"],
+    "types": ["bun", "react", "vite/client"],
+    "strict": true,
+    "noUnusedLocals": true,
+    "noUnusedParameters": true
   },
   "include": [
-    "eslint.config.ts",
-    "vite.config.ts",
+    "*.ts",
+    "docs/tldw/*.tsx",
+    "packages/*/src/**/*.ts",
+    "packages/*/test/**/*.ts",
     "src/**/*.ts",
-    "src/**/*.tsx"
+    "src/**/*.tsx",
+    "test/**/*.ts",
+    "test/**/*.tsx",
+    "test-browser/**/*.ts"
   ]
 }

@@ -21,16 +21,13 @@
       "default": "./src/main.tsx"
     }
   },
-  "imports": {
-    "#src/*": "./src/*",
-    "#root/*": "./*"
-  },
   "scripts": {
-    "build": "bun run vite build && build_lib out/intermediate --runtimeEntryFile src/main.js --precompiled --copyFiles assets --terser-strength max --outputFolder ../../dist",
+    "build": "bun run readme && bun run vite build && bundil out/intermediate --precompiled --runtime-entry-file src/main.js --copy-files assets --dts-strategy bundle --output-folder ../../dist --mode production",
     "lint": "bunx --bun eslint . --max-warnings 0",
+    "readme": "bun tldw",
     "test": "bun test --max-concurrency 1 ./test ./packages",
     "test:browser": "bun run build && bun test ./test-browser/main.test.ts",
-    "typecheck": "tsc --noEmit && tsc --noEmit --project test/tsconfig.json && tsc --noEmit --project packages/monaco-language-clank/tsconfig.json && tsc --noEmit --project packages/monaco-language-logsql/tsconfig.json && tsc --noEmit --project packages/monaco-language-metricsql/tsconfig.json && tsc --noEmit --project packages/vite-plugin-add-monaco-languages/tsconfig.json && tsc --noEmit --project packages/vite-plugin-lib-intermediate/tsconfig.json && tsc --noEmit --project packages/vite-plugin-omit-monaco-features/tsconfig.json && tsc --noEmit --project packages/vite-plugin-omit-monaco-languages/tsconfig.json && tsc --noEmit --project packages/vite-plugin-override-monaco-themes/tsconfig.json && tsc --noEmit --project test-browser/tsconfig.json",
+    "typecheck": "bun check --no-script && bun check --no-script -p tsconfig.intermediate.json",
     "vite": "bunx --bun vite --configLoader native"
   },
   "patchedDependencies": {
@@ -49,6 +46,7 @@
   },
   "devDependencies": {
     "babel-plugin-react-compiler": "1.0.0",
+    "bundil": "0.1.0",
     "eslint": "10.17.0",
     "eslint-config-jaid": "40.0.0",
     "fs-extra": "11.4.1",
@@ -58,6 +56,7 @@
     "puppeteer-core": "26.3.0",
     "react": "19.3.1",
     "react-dom": "19.3.1",
+    "tldw": "10.0.0",
     "tsconfig-jaid-react": "16.0.0",
     "typescript": "npm:typescript-classic@6.0.4",
     "vite": "8.4.6",

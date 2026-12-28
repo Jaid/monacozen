@@ -9,7 +9,7 @@ import {extractInlineFonts} from '../src/extractInlineFonts.ts'
 import vitePluginLibIntermediate from '../src/main.ts'
 
 describe('vitePluginLibIntermediate', () => {
-  test('configures the build_lib intermediate layout', async () => {
+  test('configures the Bundil intermediate layout', async () => {
     const plugin = vitePluginLibIntermediate({
       bundleDependencies: ['monaco-editor'],
     })

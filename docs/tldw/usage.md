@@ -1,8 +1,8 @@
 # Monaco editor
 
-`monaco` replaces the former `options` prop. Omit it to use the shared defaults or pass an options object to override them. `fontFamily` and `disableMonospaceOptimizations` are excluded because the `font` prop controls them. Padding is not part of the shared defaults.
+Omit `monaco` to use the shared defaults or pass an options object to override them. `fontFamily` and `disableMonospaceOptimizations` are excluded because the `font` prop controls them.
 
-The existing Monaco props, including `beforeMount`, `onMount`, `onChange`, `onValidate`, model paths, language settings and view-state options, remain available in Monaco mode. Ordinary DOM events such as `onFocus`, `onBlur`, `onKeyDown`, `onPaste` and `onContextMenu` are handled on the enclosing element and bubble from the editor. `wrapperProps` provides additional wrapper attributes.
+Monaco props such as `beforeMount`, `onMount`, `onChange`, `onValidate`, model paths, language settings and view-state options are available in Monaco mode. Ordinary DOM events such as `onFocus`, `onBlur`, `onKeyDown`, `onPaste` and `onContextMenu` are handled on the enclosing element and bubble from the editor. `wrapperProps` provides additional wrapper attributes.
 
 The common `readOnly`, `disabled`, `placeholder`, `autoFocus` and `aria-label` props work in both modes. Explicit common props take precedence over the corresponding Monaco options.
 
@@ -38,7 +38,7 @@ A dynamically selected mode is supported too:
 
 ```tsx
 <Monacozen
-  monaco={useMonaco ? {wordWrap: 'on'} : false}
+  monaco={useMonaco && {wordWrap: 'on'}}
   value={text}
   onChange={value => setText(value ?? '')}
 />

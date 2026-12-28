@@ -2,7 +2,7 @@
   "name": "vite-plugin-lib-intermediate",
   "version": "0.1.0",
   "type": "module",
-  "description": "Vite plugin for producing build_lib-compatible intermediate library projects",
+  "description": "Vite plugin for producing Bundil-compatible intermediate library projects",
   "funding": "https://github.com/sponsors/Jaid",
   "license": "MIT",
   "repository": {
