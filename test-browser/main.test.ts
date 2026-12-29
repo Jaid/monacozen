@@ -130,7 +130,9 @@ test('a clean consumer loads editors, styles and language grammars only on deman
     const samples = {
       logsql: '_time:5m level:error | stats by (service) count() as total # comment',
       metricsql: 'sum(rate(http_requests_total{status=~"5.."}[5m])) by (job) default 0 # comment',
-      clank: String.raw`age 5 enabled true pets [{ name Rex}] note '#literal\nraw'`,
+      clank: String.raw`pets {{"pet id" name indoor :
+1 Rex true
+2 "Mr. Whiskers" false}} note "C:\Program Files\"`,
     }
     for (const [id, sample] of Object.entries(samples)) {
       await page.evaluate(({id: languageId, sample: text}) => {
@@ -142,6 +144,7 @@ test('a clean consumer loads editors, styles and language grammars only on deman
       })
       await page.waitForFunction(`window.monaco.editor.tokenize(window.editor.getValue(), ${JSON.stringify(id)}).flat().some(token => token.type.endsWith('.${id}'))`)
       const tokenTypes = await page.evaluate(`window.monaco.editor.tokenize(window.editor.getValue(), ${JSON.stringify(id)}).flat().map(token => token.type)`) as Array<string>
+      expect(tokenTypes).toContain(`key.${id}`)
       expect(tokenTypes).toContain(`number.${id}`)
       expect(tokenTypes).toContain(`keyword.${id}`)
       expect(tokenTypes.some(type => type.includes('invalid'))).toBe(false)

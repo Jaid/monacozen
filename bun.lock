@@ -51,7 +51,7 @@
       "devDependencies": {
         "@types/bun": "1.5.0",
         "monaco-editor": "0.58.0",
-        "stringify-clank": "0.2.0",
+        "stringify-clank": "0.5.0",
       },
       "peerDependencies": {
         "monaco-editor": "^0.58.0",
@@ -1017,7 +1017,7 @@
 
     "string-width": ["string-width@8.3.0", "", { "dependencies": { "get-east-asian-width": "^1.5.0", "strip-ansi": "^7.1.2" } }, "sha512-ZbmZM0JCihQN91dWnxoipT2KOEyHqEyfRXUyjuRhW8b/xnqPDoq4gWEVApTVa9db2wN8mmoikgFBbjh71+cGeQ=="],
 
-    "stringify-clank": ["stringify-clank@0.2.0", "", {}, "sha512-aDY914wMbU9QK7GNeMi1URxPI9D5QyjyKsdNdRhWCXIzKN1Wt1fejmb3Grbpd+SsMUyUD3fPJc/nQ0x9YiyKNQ=="],
+    "stringify-clank": ["stringify-clank@0.5.0", "", {}, "sha512-+PwkhRl5/GhL2mIzDGlNOm+iF8AlIRx4TQbgd9in4VdZ0AMnYPOHG+sV/3ML96TRHhLSXPKmEyhDW7/rJ71b8w=="],
 
     "strip-ansi": ["strip-ansi@7.2.0", "", { "dependencies": { "ansi-regex": "^6.2.2" } }, "sha512-yDPMNjp4WyfYBkHnjIRLfca1i6KMyGCtsVgoKe/z1+6vukgaENdgGBZt+ZmKPc4gavvEZ5OgHfHdrazhgNyG7w=="],
 

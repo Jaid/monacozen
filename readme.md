@@ -148,7 +148,17 @@ Set `language` to one of these IDs:
 
 Each definition has its own lazy chunk. Registration metadata is available when Monaco loads; the tokenizer and editor configuration load when that language is used.
 
-The definitions provide syntax highlighting and basic editing configuration, not query execution, schema validation or a language server. LogsQL and MetricsQL cover their query operators, keywords, field or label names, calls, numeric values, durations, comments and quoted strings. Clank follows its whitespace-delimited format, including bare strings, special values, raw single-quoted strings and escaped double-quoted strings. It does not invent JSON commas, colons or comments.
+The definitions provide syntax highlighting and basic editing configuration, not query execution, schema validation or a language server. LogsQL and MetricsQL cover their query operators, keywords, field or label names, calls, numeric values, durations, comments and quoted strings.
+
+Clank highlights table columns separately from their values. In `users {{ name age : Alice 25 Bob 30}}`, `name` and `age` are the columns and `:` separates them from two rows of values. A column named `:` is written `":"`. When the first column contains only numbers, each row starts on a new line:
+
+```clank
+users {{"user id" name :
+1 Alice
+2 Bob}}
+```
+
+Clank also supports compact containers such as `[[1 2][3 4]]`, `[]` and `{}`. Single-quoted, double-quoted and fenced strings preserve backslashes and line breaks literally.
 
 ### language services
 
